@@ -611,3 +611,58 @@ select.filter-select option {
   .stats-grid { grid-template-columns: 1fr; }
   .board { grid-template-columns: 1fr; }
 }
+
+/* Error Message */
+.error-message {
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: var(--danger);
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.813rem;
+  margin-bottom: 1rem;
+}
+
+/* Edit Button */
+.btn-edit {
+  background: rgba(99, 102, 241, 0.15);
+  color: var(--accent);
+  border: 1px solid rgba(99, 102, 241, 0.3);
+}
+
+.btn-edit:hover {
+  background: rgba(99, 102, 241, 0.25);
+}
+
+/* Due Date Tags */
+.tag.due-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: rgba(99, 102, 241, 0.1);
+  color: var(--accent);
+}
+
+.tag.due-date-overdue {
+  background: rgba(239, 68, 68, 0.15);
+  color: var(--danger);
+}
+
+/* Date Input Dark Theme */
+.form-group input[type="date"] {
+  color-scheme: dark;
+}
+
+/* Modal Header */
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 1rem;
+}
+
+.modal-header-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}

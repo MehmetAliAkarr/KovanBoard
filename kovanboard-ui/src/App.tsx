@@ -1,10 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   LayoutDashboard, ListTodo, CheckCircle2, Clock, AlertCircle,
-  Search, Plus, X, Hexagon, TrendingUp, Users, Zap
+  Search, Plus, X, Hexagon, TrendingUp, Users, Zap, Pencil, Calendar
 } from 'lucide-react';
 import { api } from './api/client';
-import type { Task, Dashboard, CategorySummary } from './types';
+import type { Task, Dashboard, CategorySummary, UpdateTask } from './types';
+
+const PRIORITY_VALUES: Record<string, number> = {
+  Low: 0, Medium: 1, High: 2, Critical: 3
+};
 
 const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
   Todo: { label: 'Yapılacak', color: '#94a3b8' },
@@ -26,6 +30,7 @@ export default function App() {
   const [filterPriority, setFilterPriority] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -63,18 +68,35 @@ export default function App() {
 
   const handleCreateTask = async (data: {
     title: string; description: string; priority: number;
-    assignedTo: string; tag: string; categoryId: number;
+    assignedTo: string; tag: string; dueDate: string; categoryId: number;
   }) => {
-    await api.createTask({
-      title: data.title,
-      description: data.description || undefined,
-      priority: data.priority,
-      assignedTo: data.assignedTo || undefined,
-      tag: data.tag || undefined,
-      categoryId: data.categoryId,
-    });
-    setShowModal(false);
-    loadData();
+    try {
+      setError(null);
+      await api.createTask({
+        title: data.title,
+        description: data.description || undefined,
+        priority: data.priority,
+        assignedTo: data.assignedTo || undefined,
+        tag: data.tag || undefined,
+        dueDate: data.dueDate || undefined,
+        categoryId: data.categoryId,
+      });
+      setShowModal(false);
+      loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Oluşturma başarısız oldu');
+    }
+  };
+
+  const handleUpdateTask = async (taskId: number, data: UpdateTask) => {
+    try {
+      setError(null);
+      await api.updateTask(taskId, data);
+      setSelectedTask(null);
+      loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Güncelleme başarısız oldu');
+    }
   };
 
   return (
@@ -163,9 +185,12 @@ export default function App() {
         {selectedTask && (
           <TaskDetailModal
             task={selectedTask}
-            onClose={() => setSelectedTask(null)}
+            categories={categories}
+            onClose={() => { setSelectedTask(null); setError(null); }}
             onStatusChange={(s) => { handleStatusChange(selectedTask.id, s); setSelectedTask(null); }}
             onDelete={() => { handleDelete(selectedTask.id); setSelectedTask(null); }}
+            onUpdate={handleUpdateTask}
+            error={error}
           />
         )}
       </main>
@@ -240,7 +265,7 @@ function StatCard({ title, value, icon, color }: { title: string; value: number;
 /* ---- Board View ---- */
 function BoardView({
   tasks, loading, search, onSearchChange, filterStatus, onStatusFilter,
-  filterPriority, onPriorityFilter, onStatusChange, onDelete, onAdd, onSelect,
+  filterPriority, onPriorityFilter, onAdd, onSelect,
 }: {
   tasks: Task[]; loading: boolean; search: string; onSearchChange: (s: string) => void;
   filterStatus: string; onStatusFilter: (s: string) => void;
@@ -345,6 +370,11 @@ function ListView({
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <span className="tag category" style={{ borderColor: t.categoryColor, color: t.categoryColor }}>{t.categoryName}</span>
                 <span className={`tag priority-${t.priority}`}>{t.priority}</span>
+                {t.dueDate && (
+                  <span className={`tag due-date${t.dueDate && new Date(t.dueDate) < new Date() && t.status !== 'Done' ? ' due-date-overdue' : ''}`}>
+                    {new Date(t.dueDate).toLocaleDateString('tr-TR')}
+                  </span>
+                )}
                 <select
                   className="filter-select"
                   value={t.status}
@@ -399,6 +429,7 @@ function Toolbar({
 }
 
 function TaskCard({ task, onClick }: { task: Task; onClick: () => void }) {
+  const isOverdue = task.dueDate && new Date(task.dueDate) < new Date() && task.status !== 'Done';
   return (
     <div className="task-card" onClick={onClick}>
       <div className="task-card-header">
@@ -412,6 +443,12 @@ function TaskCard({ task, onClick }: { task: Task; onClick: () => void }) {
             {task.categoryName}
           </span>
           {task.tag && <span className="tag" style={{ background: 'var(--bg-hover)', color: 'var(--text-muted)' }}>{task.tag}</span>}
+          {task.dueDate && (
+            <span className={`tag due-date${isOverdue ? ' due-date-overdue' : ''}`}>
+              <Calendar size={10} />
+              {new Date(task.dueDate).toLocaleDateString('tr-TR')}
+            </span>
+          )}
         </div>
         {task.assignedTo && (
           <span className="avatar">{task.assignedTo.slice(0, 2).toUpperCase()}</span>
@@ -427,13 +464,14 @@ function TaskModal({
 }: {
   categories: CategorySummary[];
   onClose: () => void;
-  onSave: (data: { title: string; description: string; priority: number; assignedTo: string; tag: string; categoryId: number }) => void;
+  onSave: (data: { title: string; description: string; priority: number; assignedTo: string; tag: string; dueDate: string; categoryId: number }) => void;
 }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState(1);
   const [assignedTo, setAssignedTo] = useState('');
   const [tag, setTag] = useState('');
+  const [dueDate, setDueDate] = useState('');
   const [categoryId, setCategoryId] = useState(categories[0]?.id || 1);
 
   return (
@@ -465,6 +503,10 @@ function TaskModal({
             </select>
           </div>
         </div>
+        <div className="form-group">
+          <label>Son Teslim Tarihi</label>
+          <input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
+        </div>
         <div className="form-row">
           <div className="form-group">
             <label>Atanan Kişi</label>
@@ -477,7 +519,7 @@ function TaskModal({
         </div>
         <div className="modal-actions">
           <button className="btn btn-ghost" onClick={onClose}>İptal</button>
-          <button className="btn btn-primary" onClick={() => onSave({ title, description, priority, assignedTo, tag, categoryId })} disabled={!title}>
+          <button className="btn btn-primary" onClick={() => onSave({ title, description, priority, assignedTo, tag, dueDate, categoryId })} disabled={!title}>
             <Plus size={16} /> Oluştur
           </button>
         </div>
@@ -487,45 +529,144 @@ function TaskModal({
 }
 
 function TaskDetailModal({
-  task, onClose, onStatusChange, onDelete,
+  task, categories, onClose, onStatusChange, onDelete, onUpdate, error,
 }: {
-  task: Task; onClose: () => void;
+  task: Task;
+  categories: CategorySummary[];
+  onClose: () => void;
   onStatusChange: (status: string) => void;
   onDelete: () => void;
+  onUpdate: (taskId: number, data: UpdateTask) => void;
+  error: string | null;
 }) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [title, setTitle] = useState(task.title);
+  const [description, setDescription] = useState(task.description || '');
+  const [priority, setPriority] = useState(PRIORITY_VALUES[task.priority] ?? 1);
+  const [categoryId, setCategoryId] = useState(task.categoryId);
+  const [assignedTo, setAssignedTo] = useState(task.assignedTo || '');
+  const [tag, setTag] = useState(task.tag || '');
+  const [dueDate, setDueDate] = useState(task.dueDate ? task.dueDate.split('T')[0] : '');
+
+  const handleSave = () => {
+    onUpdate(task.id, {
+      title,
+      description: description || undefined,
+      priority,
+      categoryId,
+      assignedTo: assignedTo || undefined,
+      tag: tag || undefined,
+      dueDate: dueDate || undefined,
+    });
+  };
+
+  const handleCancel = () => {
+    setIsEditing(false);
+    setTitle(task.title);
+    setDescription(task.description || '');
+    setPriority(PRIORITY_VALUES[task.priority] ?? 1);
+    setCategoryId(task.categoryId);
+    setAssignedTo(task.assignedTo || '');
+    setTag(task.tag || '');
+    setDueDate(task.dueDate ? task.dueDate.split('T')[0] : '');
+  };
+
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={e => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
-          <h3>{task.title}</h3>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}><X size={16} /></button>
-        </div>
+        {error && (
+          <div className="error-message">{error}</div>
+        )}
 
-        {task.description && <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', marginBottom: '1rem', lineHeight: 1.6 }}>{task.description}</p>}
+        {!isEditing ? (
+          <>
+            <div className="modal-header">
+              <h3>{task.title}</h3>
+              <div className="modal-header-actions">
+                <button className="btn btn-edit btn-sm" onClick={() => setIsEditing(true)}>
+                  <Pencil size={14} /> Düzenle
+                </button>
+                <button className="btn btn-ghost btn-sm" onClick={onClose}><X size={16} /></button>
+              </div>
+            </div>
 
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
-          <span className={`tag priority-${task.priority}`}>{task.priority}</span>
-          <span className="tag category" style={{ borderColor: task.categoryColor, color: task.categoryColor }}>{task.categoryName}</span>
-          {task.tag && <span className="tag" style={{ background: 'var(--bg-hover)', color: 'var(--text-muted)' }}>{task.tag}</span>}
-          {task.assignedTo && <span className="tag" style={{ background: 'var(--accent)', color: 'white' }}>{task.assignedTo}</span>}
-        </div>
+            {task.description && <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', marginBottom: '1rem', lineHeight: 1.6 }}>{task.description}</p>}
 
-        <div className="form-group">
-          <label>Durum Değiştir</label>
-          <select className="filter-select" value={task.status} onChange={e => onStatusChange(e.target.value)} style={{ width: '100%' }}>
-            {STATUSES.map(s => <option key={s} value={s}>{STATUS_CONFIG[s].label}</option>)}
-          </select>
-        </div>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+              <span className={`tag priority-${task.priority}`}>{task.priority}</span>
+              <span className="tag category" style={{ borderColor: task.categoryColor, color: task.categoryColor }}>{task.categoryName}</span>
+              {task.tag && <span className="tag" style={{ background: 'var(--bg-hover)', color: 'var(--text-muted)' }}>{task.tag}</span>}
+              {task.assignedTo && <span className="tag" style={{ background: 'var(--accent)', color: 'white' }}>{task.assignedTo}</span>}
+            </div>
 
-        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
-          Oluşturulma: {new Date(task.createdAt).toLocaleDateString('tr-TR')}
-          {task.completedAt && ` • Tamamlanma: ${new Date(task.completedAt).toLocaleDateString('tr-TR')}`}
-        </div>
+            <div className="form-group">
+              <label>Durum Değiştir</label>
+              <select className="filter-select" value={task.status} onChange={e => onStatusChange(e.target.value)} style={{ width: '100%' }}>
+                {STATUSES.map(s => <option key={s} value={s}>{STATUS_CONFIG[s].label}</option>)}
+              </select>
+            </div>
 
-        <div className="modal-actions">
-          <button className="btn btn-danger" onClick={onDelete}>Sil</button>
-          <button className="btn btn-ghost" onClick={onClose}>Kapat</button>
-        </div>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
+              Oluşturulma: {new Date(task.createdAt).toLocaleDateString('tr-TR')}
+              {task.dueDate && ` • Son Teslim: ${new Date(task.dueDate).toLocaleDateString('tr-TR')}`}
+              {task.completedAt && ` • Tamamlanma: ${new Date(task.completedAt).toLocaleDateString('tr-TR')}`}
+            </div>
+
+            <div className="modal-actions">
+              <button className="btn btn-danger" onClick={onDelete}>Sil</button>
+              <button className="btn btn-ghost" onClick={onClose}>Kapat</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <h3 style={{ marginBottom: '1.25rem' }}>Görevi Düzenle</h3>
+            <div className="form-group">
+              <label>Başlık</label>
+              <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Görev başlığı..." />
+            </div>
+            <div className="form-group">
+              <label>Açıklama</label>
+              <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="Detaylı açıklama..." />
+            </div>
+            <div className="form-row">
+              <div className="form-group">
+                <label>Öncelik</label>
+                <select value={priority} onChange={e => setPriority(Number(e.target.value))}>
+                  <option value={0}>Düşük</option>
+                  <option value={1}>Orta</option>
+                  <option value={2}>Yüksek</option>
+                  <option value={3}>Kritik</option>
+                </select>
+              </div>
+              <div className="form-group">
+                <label>Kategori</label>
+                <select value={categoryId} onChange={e => setCategoryId(Number(e.target.value))}>
+                  {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="form-group">
+              <label>Son Teslim Tarihi</label>
+              <input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
+            </div>
+            <div className="form-row">
+              <div className="form-group">
+                <label>Atanan Kişi</label>
+                <input value={assignedTo} onChange={e => setAssignedTo(e.target.value)} placeholder="İsim..." />
+              </div>
+              <div className="form-group">
+                <label>Etiket</label>
+                <input value={tag} onChange={e => setTag(e.target.value)} placeholder="Etiket..." />
+              </div>
+            </div>
+            <div className="modal-actions">
+              <button className="btn btn-ghost" onClick={handleCancel}>İptal</button>
+              <button className="btn btn-primary" onClick={handleSave} disabled={!title}>
+                Kaydet
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import type { Task, Dashboard, CategorySummary, CreateTask } from '../types';
+import type { Task, Dashboard, CategorySummary, CreateTask, UpdateTask } from '../types';
 
 const API = 'http://localhost:5164/api';
 
@@ -25,7 +25,7 @@ export const api = {
   createTask: (data: CreateTask) =>
     request<Task>('/tasks', { method: 'POST', body: JSON.stringify(data) }),
 
-  updateTask: (id: number, data: Partial<Task>) =>
+  updateTask: (id: number, data: UpdateTask) =>
     request<Task>(`/tasks/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
 
   deleteTask: (id: number) =>

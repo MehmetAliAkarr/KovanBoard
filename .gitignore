@@ -14,3 +14,10 @@ dist/
 .idea/
 .vscode/
 *.swp
+.github/*
+mcps/*
+kovanboard-ui/architecture.md
+kovanboard-ui/overview.md
+KovanBoard.Api/architecture.md
+KovanBoard.Api/overview.md
+KH-1/*
