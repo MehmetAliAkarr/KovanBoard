@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   LayoutDashboard, ListTodo, CheckCircle2, Clock, AlertCircle,
-  Search, Plus, X, Hexagon, TrendingUp, Users, Zap
+  Search, Plus, X, Hexagon, TrendingUp, Users, Zap, CalendarDays
 } from 'lucide-react';
 import { api } from './api/client';
 import type { Task, Dashboard, CategorySummary } from './types';
@@ -24,6 +24,7 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [filterPriority, setFilterPriority] = useState('');
+  const [filterDueDate, setFilterDueDate] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
 
@@ -41,13 +42,14 @@ export default function App() {
       if (search) params.search = search;
       if (filterStatus) params.status = filterStatus;
       if (filterPriority) params.priority = filterPriority;
+      if (filterDueDate) params.dueDate = filterDueDate;
       const t = await api.getTasks(Object.keys(params).length ? params : undefined);
       setTasks(t);
     } catch (e) {
       console.error('Failed to load data:', e);
     }
     setLoading(false);
-  }, [search, filterStatus, filterPriority]);
+  }, [search, filterStatus, filterPriority, filterDueDate]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
@@ -134,6 +136,8 @@ export default function App() {
             onStatusFilter={setFilterStatus}
             filterPriority={filterPriority}
             onPriorityFilter={setFilterPriority}
+            filterDueDate={filterDueDate}
+            onDueDateFilter={setFilterDueDate}
             onStatusChange={handleStatusChange}
             onDelete={handleDelete}
             onAdd={() => setShowModal(true)}
@@ -146,6 +150,8 @@ export default function App() {
             loading={loading}
             search={search}
             onSearchChange={setSearch}
+            filterDueDate={filterDueDate}
+            onDueDateFilter={setFilterDueDate}
             onStatusChange={handleStatusChange}
             onDelete={handleDelete}
             onAdd={() => setShowModal(true)}
@@ -240,11 +246,13 @@ function StatCard({ title, value, icon, color }: { title: string; value: number;
 /* ---- Board View ---- */
 function BoardView({
   tasks, loading, search, onSearchChange, filterStatus, onStatusFilter,
-  filterPriority, onPriorityFilter, onStatusChange, onDelete, onAdd, onSelect,
+  filterPriority, onPriorityFilter, filterDueDate, onDueDateFilter,
+  onStatusChange, onDelete, onAdd, onSelect,
 }: {
   tasks: Task[]; loading: boolean; search: string; onSearchChange: (s: string) => void;
   filterStatus: string; onStatusFilter: (s: string) => void;
   filterPriority: string; onPriorityFilter: (s: string) => void;
+  filterDueDate: string; onDueDateFilter: (s: string) => void;
   onStatusChange: (id: number, status: string) => void;
   onDelete: (id: number) => void;
   onAdd: () => void;
@@ -269,6 +277,8 @@ function BoardView({
         onStatusFilter={onStatusFilter}
         filterPriority={filterPriority}
         onPriorityFilter={onPriorityFilter}
+        filterDueDate={filterDueDate}
+        onDueDateFilter={onDueDateFilter}
       />
 
       {loading ? (
@@ -306,9 +316,11 @@ function BoardView({
 
 /* ---- List View ---- */
 function ListView({
-  tasks, loading, search, onSearchChange, onStatusChange, onDelete, onAdd,
+  tasks, loading, search, onSearchChange, filterDueDate, onDueDateFilter,
+  onStatusChange, onDelete, onAdd,
 }: {
   tasks: Task[]; loading: boolean; search: string; onSearchChange: (s: string) => void;
+  filterDueDate: string; onDueDateFilter: (s: string) => void;
   onStatusChange: (id: number, status: string) => void;
   onDelete: (id: number) => void;
   onAdd: () => void;
@@ -330,6 +342,12 @@ function ListView({
           <Search size={16} />
           <input placeholder="Görev ara..." value={search} onChange={e => onSearchChange(e.target.value)} />
         </div>
+        <select className="filter-select" value={filterDueDate} onChange={e => onDueDateFilter(e.target.value)}>
+          <option value="">Tüm Tarihler</option>
+          <option value="today">Bugün</option>
+          <option value="thisWeek">Bu Hafta</option>
+          <option value="overdue">Geciken</option>
+        </select>
       </div>
 
       {loading ? (
@@ -345,6 +363,7 @@ function ListView({
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <span className="tag category" style={{ borderColor: t.categoryColor, color: t.categoryColor }}>{t.categoryName}</span>
                 <span className={`tag priority-${t.priority}`}>{t.priority}</span>
+                {(() => { const due = formatDueDate(t.dueDate); return due ? <span className={`tag ${due.className}`}><CalendarDays size={12} style={{ marginRight: '0.25rem' }} />{due.text}</span> : null; })()}
                 <select
                   className="filter-select"
                   value={t.status}
@@ -372,10 +391,12 @@ function ListView({
 /* ---- Components ---- */
 function Toolbar({
   search, onSearchChange, filterStatus, onStatusFilter, filterPriority, onPriorityFilter,
+  filterDueDate, onDueDateFilter,
 }: {
   search: string; onSearchChange: (s: string) => void;
   filterStatus: string; onStatusFilter: (s: string) => void;
   filterPriority: string; onPriorityFilter: (s: string) => void;
+  filterDueDate: string; onDueDateFilter: (s: string) => void;
 }) {
   return (
     <div className="toolbar">
@@ -394,11 +415,32 @@ function Toolbar({
         <option value="Medium">Orta</option>
         <option value="Low">Düşük</option>
       </select>
+      <select className="filter-select" value={filterDueDate} onChange={e => onDueDateFilter(e.target.value)}>
+        <option value="">Tüm Tarihler</option>
+        <option value="today">Bugün</option>
+        <option value="thisWeek">Bu Hafta</option>
+        <option value="overdue">Geciken</option>
+      </select>
     </div>
   );
 }
 
+function formatDueDate(dueDate: string | null): { text: string; className: string } | null {
+  if (!dueDate) return null;
+  const due = new Date(dueDate);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  due.setHours(0, 0, 0, 0);
+  const diffDays = Math.ceil((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  const text = due.toLocaleDateString('tr-TR');
+  if (diffDays < 0) return { text, className: 'due-overdue' };
+  if (diffDays === 0) return { text: 'Bugün', className: 'due-today' };
+  if (diffDays <= 7) return { text, className: 'due-soon' };
+  return { text, className: 'due-normal' };
+}
+
 function TaskCard({ task, onClick }: { task: Task; onClick: () => void }) {
+  const due = formatDueDate(task.dueDate);
   return (
     <div className="task-card" onClick={onClick}>
       <div className="task-card-header">
@@ -412,6 +454,11 @@ function TaskCard({ task, onClick }: { task: Task; onClick: () => void }) {
             {task.categoryName}
           </span>
           {task.tag && <span className="tag" style={{ background: 'var(--bg-hover)', color: 'var(--text-muted)' }}>{task.tag}</span>}
+          {due && (
+            <span className={`tag ${due.className}`}>
+              <CalendarDays size={12} style={{ marginRight: '0.25rem' }} />{due.text}
+            </span>
+          )}
         </div>
         {task.assignedTo && (
           <span className="avatar">{task.assignedTo.slice(0, 2).toUpperCase()}</span>
@@ -519,6 +566,7 @@ function TaskDetailModal({
 
         <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
           Oluşturulma: {new Date(task.createdAt).toLocaleDateString('tr-TR')}
+          {task.dueDate && (() => { const due = formatDueDate(task.dueDate); return due ? <> • <span className={due.className}>Son Tarih: {due.text}</span></> : null; })()}
           {task.completedAt && ` • Tamamlanma: ${new Date(task.completedAt).toLocaleDateString('tr-TR')}`}
         </div>
 
