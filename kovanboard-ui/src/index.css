@@ -599,6 +599,35 @@ select.filter-select option {
   opacity: 0.5;
 }
 
+/* Due Date Tags */
+.due-overdue {
+  background: rgba(239, 68, 68, 0.15) !important;
+  color: #ef4444 !important;
+  display: inline-flex;
+  align-items: center;
+}
+
+.due-today {
+  background: rgba(245, 158, 11, 0.15) !important;
+  color: #f59e0b !important;
+  display: inline-flex;
+  align-items: center;
+}
+
+.due-soon {
+  background: rgba(59, 130, 246, 0.15) !important;
+  color: #3b82f6 !important;
+  display: inline-flex;
+  align-items: center;
+}
+
+.due-normal {
+  background: var(--bg-hover) !important;
+  color: var(--text-muted) !important;
+  display: inline-flex;
+  align-items: center;
+}
+
 /* Responsive */
 @media (max-width: 1200px) {
   .stats-grid { grid-template-columns: repeat(2, 1fr); }

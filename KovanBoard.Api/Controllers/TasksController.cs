@@ -19,7 +19,8 @@ public class TasksController : ControllerBase
         [FromQuery] string? status,
         [FromQuery] string? priority,
         [FromQuery] int? categoryId,
-        [FromQuery] string? search)
+        [FromQuery] string? search,
+        [FromQuery] string? dueDate)
     {
         var query = _db.Tasks.Include(t => t.Category).AsQueryable();
 
@@ -34,6 +35,18 @@ public class TasksController : ControllerBase
 
         if (!string.IsNullOrEmpty(search))
             query = query.Where(t => t.Title.Contains(search) || (t.Description != null && t.Description.Contains(search)));
+
+        if (!string.IsNullOrEmpty(dueDate))
+        {
+            var today = DateTime.UtcNow.Date;
+            query = dueDate.ToLower() switch
+            {
+                "today" => query.Where(t => t.DueDate.HasValue && t.DueDate.Value.Date == today),
+                "thisweek" => query.Where(t => t.DueDate.HasValue && t.DueDate.Value.Date >= today && t.DueDate.Value.Date <= today.AddDays(7)),
+                "overdue" => query.Where(t => t.DueDate.HasValue && t.DueDate.Value.Date < today && t.Status != Models.TaskStatus.Done),
+                _ => query
+            };
+        }
 
         var tasks = await query.OrderByDescending(t => t.CreatedAt).ToListAsync();
         return Ok(tasks.Select(MapToDto));
